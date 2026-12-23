@@ -69,7 +69,8 @@ enum SceneType {
     SCENE_CURVED,           // 起伏分界面 (正弦层位)
     SCENE_REFRACTION,       // 线性连续速度梯度 (折射回转波)
     SCENE_PENROSE_ROOM,      // 彭罗斯椭圆房间 (波场双焦收敛)
-    SCENE_TOPOGRAPHY
+    SCENE_TOPOGRAPHY,
+    SCENE_THREE_LAYER       // 三层水平演示模型，地表震源
 };
 
 // =============================================================================

@@ -18,7 +18,7 @@ from docx.shared import Cm, Inches, Pt, RGBColor
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = ROOT.parent
-SOURCE = ROOT / "docs/user/Seis3D_User_Guide.md"
+SOURCE = ROOT / "docs/01_入门与操作/03_三维模拟操作指南.md"
 DEFAULT_OUTPUT = WORKSPACE_ROOT / "out/docs/Seis3D_User_Guide.docx"
 CONTENT_WIDTH = 6.7
 INLINE_TOKEN = re.compile(r"(\*\*.*?\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))")

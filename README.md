@@ -4,13 +4,15 @@
 
 <img src="resources/icons/SeisWaveLab.png" alt="SeisWave Lab Cartesian 程序图标" width="96" height="96">
 
-[English](README.en.md) · [完整说明](docs/PROJECT_MANUAL.md) · [操作指南](docs/README.md) · [构建说明](docs/build/BUILDING.md) · v2.0.0
+[English](英文说明.md) · [完整说明](docs/03_原理与算法/01_弹性波理论与项目手册.md) · [操作指南](docs/README.md) · [构建说明](docs/05_构建与发布/03_构建指南.md) · [v1.0.0](https://github.com/XiaoYu-1111/SeisWaveLab-Cartesian/releases/tag/v1.0.0)
 
 将介质建模、震源激发、有限差分正演、空间波场观察和接收记录分析放在同一个交互式工作台中。二维 X–Z 剖面与三维体网格各自维护计算会话，共用主题、语言、物性文件和记录处理组件；计算核心支持 **CPU/OpenMP 与 CUDA**。
 
-文档整理：**2026-10-24**。本文使用的界面截图及性能、导入实测保留 **2026-10-19** 的原始日期和条件。
+**[下载 Windows x64 便携版](https://github.com/XiaoYu-1111/SeisWaveLab-Cartesian/releases/download/v1.0.0/SeisWaveLab_Cartesian-v1.0.0-Windows-x64-Portable.zip)** · [快速上手](docs/01_入门与操作/01_快速上手.md) · [版本记录](更新日志.md)
 
-![主页：二维剖面与三维体网格入口](docs/assets/seis3d/full/01-home.png)
+将压缩包完整解压到可写目录，启动 *SeisWaveLab_Cartesian.exe*。打开二维工作区，按空格即可观察三层介质中的波前传播、界面反射和地表 100 道接收记录。三维工作区可以同时查看正交剖面、体视图和三分量记录。
+
+![主页：二维剖面与三维体网格入口](docs/assets/v1.0.0/home.png)
 
 主页网格为程序绘制的几何示意；实际计算尺寸、物性和观测排列在工作区中设置。
 
@@ -54,7 +56,7 @@ $$
 | 稳定性 | 根据间距、最大 Vp 和差分算子约束时间步；空间分辨率还需结合有效频带检查 |
 | 接收采样 | 二维按计算步距采样；三维支持步距和毫秒等时间插值模式，记录实际采样时间 |
 
-交错网格与高阶离散的背景见文献 1–2，CPML 背景见文献 3。**八阶描述的是光滑内部差分，不代表材料界面、震源与自由表面处均达到八阶精度。** 三维平面自由表面使用二阶闭合；完整推导、权重、CFL、半时间步与采样约定见[理论说明](docs/PROJECT_MANUAL.md)。
+交错网格与高阶离散的背景见文献 1–2，CPML 背景见文献 3。**八阶描述的是光滑内部差分，不代表材料界面、震源与自由表面处均达到八阶精度。** 三维平面自由表面使用二阶闭合；完整推导、权重、CFL、半时间步与采样约定见[理论说明](docs/03_原理与算法/01_弹性波理论与项目手册.md)。
 
 ## 项目架构
 
@@ -74,11 +76,11 @@ flowchart TD
 
 | 模块 | 主要职责 | 代码入口 |
 | --- | --- | --- |
-| SeisCommon | 程序路由、设备检测入口、主题与翻译、资源定位、共享文件/记录组件 | [SeisWaveLab.cpp](src/SeisCommon/SeisWaveLab.cpp)、[公共接口](include/SeisCommon/) |
-| Seis2D | 二维模型、参数草稿、激发、PML、采集、记录查看及显示 | [Simulation2D.cpp](src/Seis2D/Simulation2D.cpp)、[SolverCells2D.h](src/Seis2D/SolverCells2D.h) |
-| Seis3D | 三维会话、物性、CPML、接收系统、切片和体显示 | [Simulation3D.cpp](src/Seis3D/Simulation3D.cpp)、[SolverCells3D.h](src/Seis3D/SolverCells3D.h) |
+| SeisCommon | 程序路由、设备检测入口、主题与翻译、资源定位、共享文件/记录组件 | [SeisWaveLab.cpp](src/common/SeisWaveLab.cpp)、[公共接口](include/SeisCommon) |
+| Seis2D | 二维模型、参数草稿、激发、PML、采集、记录查看及显示 | [Simulation2D.cpp](src/two_d/Simulation2D.cpp)、[SolverCells2D.h](src/two_d/SolverCells2D.h) |
+| Seis3D | 三维会话、物性、CPML、接收系统、切片和体显示 | [Simulation3D.cpp](src/three_d/Simulation3D.cpp)、[SolverCells3D.h](src/three_d/SolverCells3D.h) |
 
-二维与三维各自拥有计算缓冲、源检几何和记录会话。每个维度的 CPU 与 CUDA 路径复用其对应的 `SolverCells` 公式，分别由 OpenMP 循环或 CUDA 内核调度。CPU 显示通过主机数据上传 OpenGL，CUDA 显示使用互操作；详细调用关系见[代码架构](docs/development/CODE_ARCHITECTURE.md)。
+二维与三维各自拥有计算缓冲、源检几何和记录会话。每个维度的 CPU 与 CUDA 路径复用其对应的 `SolverCells` 公式，分别由 OpenMP 循环或 CUDA 内核调度。CPU 显示通过主机数据上传 OpenGL，CUDA 显示使用互操作；详细调用关系见[代码架构](docs/05_构建与发布/02_项目代码架构.md)。
 
 ### 仓库与输出边界
 
@@ -86,15 +88,17 @@ flowchart TD
 SeisWaveLab_Cartesian_Workspace/
 ├─ SeisWaveLab_Cartesian/          内部 Git 仓库
 │  ├─ CMakeLists.txt、cmake/       独立构建入口与依赖配置
-│  ├─ src/SeisCommon/             共享应用和文件组件
-│  ├─ src/Seis2D/、src/Seis3D/     二维/三维会话及 CPU、cuda/ 求解
+│  ├─ src/common/             共享应用和文件组件
+│  ├─ src/two_d/、src/three_d/     二维/三维会话及 CPU、cuda/ 求解
 │  ├─ include/                   对应三个模块的公共接口
-│  ├─ shaders/、resource_CUDA_V1/  着色器、字体等运行资源
+│  ├─ shaders/                    二维与三维着色器
+│  ├─ third_party/                图形库、图像库与许可
+│  ├─ tools/                      发布与仓库检查
 │  ├─ resources/icons/            PNG / ICO 正式图标
 │  ├─ tests/                     数值、文件、记录与工作区回归
 │  ├─ benchmarks/                生产求解器性能测试与报告脚本
 │  ├─ docs/                      理论、指南、架构、截图和参考文献
-│  └─ LICENSE、THIRD_PARTY_NOTICES.md
+│  └─ LICENSE、第三方许可说明.md
 └─ out/                          外层生成目录，不属于内部 Git 仓库
    ├─ build/                     外层与 standalone 独立构建缓存
    ├─ bin/RelWithDebInfo/         当前发布程序、DLL 与运行资源
@@ -103,7 +107,7 @@ SeisWaveLab_Cartesian_Workspace/
    └─ documentation/、blog/      离线文档和 Hexo 生成包
 ```
 
-源码、原始资源与正式文档随仓库维护；构建缓存、EXE/DLL、运行数据和发布 ZIP 统一进入外层 `out`。二维 `.inc` 文件按职责拆分，由 `Simulation2D.cpp` 统一包含，不单独编译。更多说明见[目录组织](docs/development/REPOSITORY_LAYOUT.md)。
+源码、原始资源与正式文档随仓库维护；构建缓存、EXE/DLL、运行数据和发布 ZIP 统一进入外层 `out`。二维 `.inc` 文件按职责拆分，由 `Simulation2D.cpp` 统一包含，不单独编译。更多说明见[目录组织](docs/05_构建与发布/01_仓库目录说明.md)。
 
 ## 实现方法
 
@@ -111,13 +115,13 @@ SeisWaveLab_Cartesian_Workspace/
 
 | 步骤 | 实现方式 | 相关实现 |
 | --- | --- | --- |
-| 建立物性 | 预设/编辑或读取 VTI；校验几何、物性与内存预算，构造弹性参数 | [二维模型文件](src/Seis2D/ModelIo2D.inc)、[三维模型文件](src/Seis3D/ModelIo3D.cpp) |
+| 建立物性 | 预设/编辑或读取 VTI；校验几何、物性与内存预算，构造弹性参数 | [二维模型文件](src/two_d/ModelIo2D.inc)、[三维模型文件](src/three_d/ModelIo3D.cpp) |
 | 应用配置 | 当前值与待应用草稿分开；显式更新、重建，重新计算稳定时步与边界参数 | 两个维度各自的会话与参数面板 |
-| 选择核心 | Auto 优先 CUDA；设备、初始化或互操作不可用时回退 CPU/OpenMP | [二维 CPU](src/Seis2D/CpuSolver2D.cpp)、[三维 CPU](src/Seis3D/CpuSolver3D.cpp)及各自 `cuda/` |
-| 采集与分析 | 原始采样保留，记录查看使用独立显示副本；提供选道、AGC、增益和缩放 | [二维记录查看](src/Seis2D/RecordViewer2D.cpp)、[三维记录查看](src/Seis3D/TraceView3D.cpp) |
-| 数据交换 | VTI 保存物性，SEG-Y 保存接收时间序列，CSV 描述源检几何 | [公共 VTI 实现](src/SeisCommon/VtiModelIO.cpp)、[格式约定](docs/user/VTI_Model_Format.md) |
+| 选择核心 | Auto 优先 CUDA；设备、初始化或互操作不可用时回退 CPU/OpenMP | [二维 CPU](src/two_d/CpuSolver2D.cpp)、[三维 CPU](src/three_d/CpuSolver3D.cpp)及各自 `cuda/` |
+| 采集与分析 | 原始采样保留，记录查看使用独立显示副本；提供选道、AGC、增益和缩放 | [二维记录查看](src/two_d/RecordViewer2D.cpp)、[三维记录查看](src/three_d/TraceView3D.cpp) |
+| 数据交换 | VTI 保存物性，SEG-Y 保存接收时间序列，CSV 描述源检几何 | [公共 VTI 实现](src/common/VtiModelIO.cpp)、[格式约定](docs/02_模型与数据/01_VTI模型格式.md) |
 
-三维 VTI 导入使用后台任务：分块读取减少细碎 I/O，完成一次完整预校验后暂存物性，再初始化核心并上传。主线程轮询进度、绘制动画，最后安装 OpenGL 资源。校验阶段可取消，取消或校验失败保留原模型；开始初始化后等待完成。生命周期与约 50 MB 验证见[异步导入说明](docs/reviews/VTI_ASYNC_IMPORT_2026_10_19.md)。
+三维 VTI 导入使用后台任务：分块读取减少细碎 I/O，完成一次完整预校验后暂存物性，再初始化核心并上传。主线程轮询进度、绘制动画，最后安装 OpenGL 资源。校验阶段可取消，取消或校验失败保留原模型；开始初始化后等待完成。生命周期与约 50 MB 验证见[异步导入说明](docs/04_验证与实验/07_VTI异步导入验证.md)。
 
 | 数据产品 | 格式与用途 |
 | --- | --- |
@@ -132,15 +136,15 @@ SeisWaveLab_Cartesian_Workspace/
 
 ### 二维：模型、波场与当前参数
 
-![二维波场与左侧当前参数](docs/assets/seis2d/wavefield-paper.png)
+![二维波场与左侧当前参数](docs/assets/v1.0.0/2d.png)
 
 物理模型之外显示吸收区域，B 键切换其可见性。左键激发，连续模式下按住追加源；滚轮缩放，中键/右键平移。左侧控制与当前参数采用页签停靠，支持分组展开/折叠。
 
 ### 三维：切片、体视图与接收记录
 
-![三维正交波场与体视图工作台](docs/assets/seis3d/full/08-wavefield.png)
+![三维正交波场与体视图工作台](docs/assets/v1.0.0/3d.png)
 
-三正交剖面联动观察空间传播，体视图辅助理解波前与几何关系。普通默认物理网格为 **300×50×300**，接收排列 **100×5=500 点**，每炮 **1000 样点**；图中演示使用 200³、150 点的独立算例。
+三正交剖面联动观察空间传播，体视图辅助理解波前与几何关系。普通默认物理网格为 **300×50×300**，接收排列 **100×5=500 点**，每炮 **1000 样点**；图中演示使用 96³、100 点的显示检查算例。
 
 ### 地震记录与模型导入
 
@@ -150,7 +154,7 @@ SeisWaveLab_Cartesian_Workspace/
 
 ![三维 VTI 后台导入进度](docs/assets/seis3d/import-progress.png)
 
-导入期间显示旋转动画、阶段、百分比和已用时间。45 张流程原图为 2560×1494；上方导入进度图是另一次 1280×900 的真实回归窗口。图片保留采集日期与摘要，未裁切、重着色或合成波形，条件见[完整截图集](docs/user/Seis3D_Screenshot_Gallery.md)与[导入验证](docs/reviews/VTI_ASYNC_IMPORT_2026_10_19.md)。
+导入期间显示旋转动画、阶段、百分比和已用时间。本页前三张图来自 v1.0.0。历史图集中 45 张流程原图为 2560×1494；上方导入进度图是另一次 1280×900 的真实回归窗口。图片保留采集日期与摘要，未裁切、重着色或合成波形，条件见[完整截图集](docs/06_历史与规划/01_三维历史截图集.md)与[导入验证](docs/04_验证与实验/07_VTI异步导入验证.md)。
 
 ## 应用场景
 
@@ -162,7 +166,7 @@ SeisWaveLab_Cartesian_Workspace/
 | 数值与并行实验 | 比较 CPU/CUDA、网格、时步和边界参数 | 误差、稳定性、吞吐率与内存数据 |
 | 外部分析衔接 | 导出 VTI、SEG-Y 和几何 CSV | 在 VTK/ParaView 或地震处理工具中继续分析 |
 
-当前范围不含任意曲面自由地表、黏弹性 Q 衰减、各向异性、偏移成像、反演或多 GPU 域分解。用于定量研究时，应按具体模型核对收敛、频散、边界反射和源归一化；项目已有证据见[验证与性能](#验证与性能)及[验证报告](docs/development/BACKEND_VALIDATION.md)。
+当前范围不含任意曲面自由地表、黏弹性 Q 衰减、各向异性、偏移成像、反演或多 GPU 域分解。用于定量研究时，应按具体模型核对收敛、频散、边界反射和源归一化；项目已有证据见[验证与性能](#验证与性能)及[验证报告](docs/04_验证与实验/01_计算后端验证.md)。
 
 ## 构建与运行
 
@@ -176,7 +180,7 @@ cmake --build ../out/build/standalone/RelWithDebInfo --target SeisWaveLab --para
 ..\out\bin\RelWithDebInfo\SeisWaveLab_Cartesian.exe
 ```
 
-SDK 可通过 `SEISWAVE_GLM_ROOT`、`SEISWAVE_GLEW_ROOT`、`SEISWAVE_GLFW_ROOT` 单独配置。分发到其他 GPU 时，按目标设备配置 `CMAKE_CUDA_ARCHITECTURES`。构建与部署细节见[BUILDING](docs/build/BUILDING.md)。
+SDK 可通过 `SEISWAVE_GLM_ROOT`、`SEISWAVE_GLEW_ROOT`、`SEISWAVE_GLFW_ROOT` 单独配置。分发到其他 GPU 时，按目标设备配置 `CMAKE_CUDA_ARCHITECTURES`。构建与部署细节见[构建指南](docs/05_构建与发布/03_构建指南.md)。
 
 | 配置 | 外层缓存 | 程序与资源输出 |
 | --- | --- | --- |
@@ -190,32 +194,32 @@ SDK 可通过 `SEISWAVE_GLM_ROOT`、`SEISWAVE_GLEW_ROOT`、`SEISWAVE_GLFW_ROOT` 
 
 | 验证范围 | 已有记录 |
 | --- | --- |
-| 二维/三维后端与记录 | 串行/OpenMP、CPU/CUDA 波场与接收器、采样时间、清场及释放，见[后端验证](docs/development/BACKEND_VALIDATION.md) |
-| 模型与工作区 | VTI 字段/轴序、异常输入、采集与显示状态、路径选择、异步导入取消与回收，见[导入验证](docs/reviews/VTI_ASYNC_IMPORT_2026_10_19.md) |
-| CPU/CUDA 求解效率 | 2026-10-19，32 线程，二维 256²/1024²/2048²、三维 48³/96³/160³，每种配置 5 轮，见[正式报告与原始数据](docs/performance/CPU_CUDA_REPORT.md) |
+| 二维/三维后端与记录 | 串行/OpenMP、CPU/CUDA 波场与接收器、采样时间、清场及释放，见[后端验证](docs/04_验证与实验/01_计算后端验证.md) |
+| 模型与工作区 | VTI 字段/轴序、异常输入、采集与显示状态、路径选择、异步导入取消与回收，见[导入验证](docs/04_验证与实验/07_VTI异步导入验证.md) |
+| CPU/CUDA 求解效率 | 2026-10-19，32 线程，二维 256²/1024²/2048²、三维 48³/96³/160³，每种配置 5 轮，见[正式报告与原始数据](docs/04_验证与实验/02_CPU与CUDA性能对比.md) |
 
 报告记录的 CUDA 批 8 步加速比为二维 **9.41–60.61×**、三维 **40.68–256.00×**，比较对象是本项目当时的 32 线程 CPU 实现。计时排除显示和写盘，数值随网格、同步策略与硬件变化；界面 FPS、模型导入耗时与纯求解速度分别报告。
 
 需要复现回归时，从同一内部仓库根目录配置并构建全部已启用目标：
 
 ```powershell
-cmake -S . -B ../out/build/standalone/RelWithDebInfo -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLIB_ROOT=D:/CPP_lib -DSEISSIM_BUILD_SOLVER_TESTS=ON -DSEIS3D_BUILD_WORKSPACE_CHECKS=ON
+cmake -S . -B ../out/build/standalone/RelWithDebInfo -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLIB_ROOT=D:/CPP_lib -DSEISSIM_BUILD_SOLVER_TESTS=ON -DSEIS3D_BUILD_WORKSPACE_CHECKS=ON -DSEIS3D_BUILD_BOUNDARY_CHECKS=ON
 cmake --build ../out/build/standalone/RelWithDebInfo --parallel 4
 ctest --test-dir ../out/build/standalone/RelWithDebInfo -C RelWithDebInfo --output-on-failure
 ```
 
-部分检查需要 CUDA 或图形环境，跳过项应与通过项分开解释。本次 README 整理未重新开展性能测量，也未将既有截图作为新增物理精度证明。[性能复现入口](benchmarks/README.md)
+部分检查需要 CUDA 或图形环境，跳过项应与通过项分开解释。v1.0.0 的 9 项回归均已通过，历史性能数据保留原测试条件。[发布验证](docs/04_验证与实验/09_发布验证.md) · [性能复现入口](benchmarks/README.md)
 
 ## 文档导航
 
 | 阅读目标 | 入口 |
 | --- | --- |
-| 理解方程、交错网格、边界和采样 | [完整理论与流程](docs/PROJECT_MANUAL.md) |
-| 使用二维 / 三维工作区 | [二维指南](docs/user/Seis2D_User_Guide.md) · [三维指南](docs/user/Seis3D_User_Guide.md) |
-| 查找模块职责、数据流和源文件 | [代码架构](docs/development/CODE_ARCHITECTURE.md) · [目录组织](docs/development/REPOSITORY_LAYOUT.md) |
-| 导入模型和导出记录 | [VTI 模型格式](docs/user/VTI_Model_Format.md) · [VTK 交换](docs/user/VTK_Model_Export.md) |
-| 生成离线文档与博客资源 | [文档工具](docs/tools/README.md) · [Hexo 数学设置](docs/build/HEXO_MATH.md) |
-| 阅读文献与历史验证 | [参考文献](docs/REFERENCES.md) · [分类文档索引](docs/README.md) |
+| 理解方程、交错网格、边界和采样 | [完整理论与流程](docs/03_原理与算法/01_弹性波理论与项目手册.md) |
+| 使用二维 / 三维工作区 | [二维指南](docs/01_入门与操作/02_二维模拟操作指南.md) · [三维指南](docs/01_入门与操作/03_三维模拟操作指南.md) |
+| 查找模块职责、数据流和源文件 | [代码架构](docs/05_构建与发布/02_项目代码架构.md) · [目录组织](docs/05_构建与发布/01_仓库目录说明.md) |
+| 导入模型和导出记录 | [VTI 模型格式](docs/02_模型与数据/01_VTI模型格式.md) · [VTK 交换](docs/02_模型与数据/02_模型与波场导出.md) |
+| 生成离线文档与博客资源 | [文档工具](docs/05_构建与发布/07_文档工具.md) · [Hexo 数学设置](docs/05_构建与发布/05_Hexo数学公式.md) |
+| 阅读文献与历史验证 | [参考文献](docs/03_原理与算法/02_参考文献.md) · [分类文档索引](docs/README.md) |
 
 维护源位于仓库内，文档工具把离线 Markdown 和 Hexo 文章/资源生成到外层 `out/documentation`、`out/blog`。生成发布包与线上部署分别执行；本文不依赖本机 `out` 中的截图或文件。
 
@@ -227,8 +231,8 @@ ctest --test-dir ../out/build/standalone/RelWithDebInfo -C RelWithDebInfo --outp
 4. SEG Technical Standards Committee. (2002). *SEG Y rev 1 Data Exchange format*. [SEG 官方标准](https://seg.org/publications/seg-technical-standards/).
 5. VTK Project. *XML File Formats — ImageData*. [VTK 官方格式说明](https://docs.vtk.org/en/v9.6.1/vtk_file_formats/vtkxml_file_format.html).
 
-文献与项目功能的对应关系、核对来源见[参考文献说明](docs/REFERENCES.md)。论文描述的方法背景与本项目的实现、精度及格式支持范围分别说明。
+文献与项目功能的对应关系、核对来源见[参考文献说明](docs/03_原理与算法/02_参考文献.md)。论文描述的方法背景与本项目的实现、精度及格式支持范围分别说明。
 
 ## 许可与致谢
 
-作者：**XIAO YU**。项目自有代码许可见 [LICENSE](LICENSE)，贡献方式见 [CONTRIBUTING](CONTRIBUTING.md)。感谢 Dear ImGui、ImPlot、GLFW、GLEW、GLM、stb 及相关工具链；第三方代码、字体、图标和运行库的来源与许可范围见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)。
+作者：**XIAO YU**。项目自有代码许可见 [LICENSE](LICENSE)，贡献方式见 [贡献指南](贡献指南.md)。感谢 Dear ImGui、ImPlot、GLFW、GLEW、GLM、stb 及相关工具链；第三方代码、字体、图标和运行库的来源与许可范围见 [第三方许可说明](第三方许可说明.md)。

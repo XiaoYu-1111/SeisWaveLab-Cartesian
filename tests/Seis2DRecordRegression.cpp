@@ -66,6 +66,29 @@ int main(int argc,char** argv) {
         invalidAgc.windowMs=std::numeric_limits<float>::quiet_NaN();bool invalidRejected=false;
         try {Seismic::applyAgc(invalidValues,invalidTimes,invalidAgc);}catch(const std::invalid_argument&) {invalidRejected=true;}
         requireRecord(invalidRejected&&invalidValues==std::vector<double>({1,2}),"Invalid AGC settings modified amplitudes");
+        Seis2D::ViewerState2D following;following.gain=2.5f;following.agc={true,20,.5f,10,.02f};
+        for(int component=0;component<2;++component) {
+            auto& live=following.liveRecords[component];live.traces={{0,float(component+1),0},{0,0,float(component+2)}};
+            live.sampleTimes={.001,.003,.004};live.firstTimes={.001,.001};live.sampleInterval=.0015;
+        }
+        Seis2D::prepareViewerCache2D(following);
+        requireRecord(following.cache.source==1&&following.cache.count==2&&following.cache.previews[0].times==following.liveRecords[0].sampleTimes,"Auto viewer ignored live receiver geometry or exact batch timestamps");
+        following.component=1;Seis2D::prepareViewerCache2D(following);
+        requireRecord(following.cache.rawPeak==3,"Live Vx selection did not refresh the cache");
+        following.captureRecords=following.liveRecords;
+        for(auto& captured:following.captureRecords) {captured.sampleTimes.clear();captured.firstTimes={0,0};captured.sampleInterval=.0005;}
+        following.currentSource=2;Seis2D::prepareViewerCache2D(following);
+        requireRecord(following.cache.source==2&&following.cache.timeMax==.001,"Auto viewer did not follow current capture at configured dt");
+        following.captureRecords[1].traces[0].push_back(4);following.captureRecords[1].traces[1].push_back(0);++following.captureRevision;
+        Seis2D::prepareViewerCache2D(following);
+        requireRecord(following.cache.rawPeak==4&&following.cache.timeMax==.0015,"New captured samples were not visible");
+        Seis2D::freezeDisplayedRecords2D(following);following.captureRecords[1].traces[0].back()=9;++following.captureRevision;
+        Seis2D::prepareViewerCache2D(following);
+        requireRecord(following.cache.source==3&&following.cache.rawPeak==4&&following.gain==2.5f&&following.agc.enabled,"Live publication changed frozen data or display controls");
+        requireRecord(Seis2D::importRecord2D(following,unicode)&&following.dataSource==3,"Imported records did not stay independent of Auto mode");
+        following.currentSource=1;++following.liveRevision;Seis2D::prepareViewerCache2D(following);
+        requireRecord(following.cache.source==3&&following.records[0].traces[0][3]==-2,"Live update replaced imported raw samples");
+        std::puts("PASS: receiver Auto/live/capture selection, exact timestamps, appended samples, Vx/Vz, frozen and imported isolation.");
         std::vector<SeismicIO::TraceMetadata> geometry(2);const std::vector<std::vector<float>> values={{0,1,-2},{3,0,-1}};
         const auto exported=directory/"export.sgy";SeismicIO::writeSegyFile2D(values,geometry,exported.string(),.001f);
         const auto roundtrip=Seis2D::readRecordSegy2D(exported);

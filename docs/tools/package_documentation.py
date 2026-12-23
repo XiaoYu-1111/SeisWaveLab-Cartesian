@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -14,23 +15,17 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 OUT = ROOT.parent / "out"
-DATE = "2026-10-24"
+DATE = "2026-12-23"
 CAPTURE_DATE = "2026-10-19"
 SLUG = "CUDA_Seis3D"
 TITLE = "SeisWave Lab：笛卡尔网格二维与三维弹性波模拟的理论、实现与工作流程"
-ORIGIN = "https://github.com/XiaoYu-1111/CMakePro_CUDA_SeisSim_V2/blob/master/"
+ORIGIN = "https://github.com/XiaoYu-1111/SeisWaveLab-Cartesian/blob/master/"
 LINK = re.compile(r'(!?)\[([^\]]*)\]\(([^)\n]+)\)')
 FENCE = re.compile(r'(^```[^\n]*\n.*?^```[^\n]*$)', re.M | re.S)
-SELECTED = ["PROJECT_MANUAL.md", "README.md", "REFERENCES.md", "user/Seis3D_User_Guide.md",
-    "user/Seis2D_User_Guide.md", "user/Seis3D_Screenshot_Gallery.md",
-    "user/VTI_Model_Format.md", "user/VTK_Model_Export.md", "build/BUILDING.md",
-    "build/HEXO_MATH.md", "development/REPOSITORY_LAYOUT.md", "development/PROJECT_NAMING.md",
-    "development/SEIS3D_IMPLEMENTATION.md", "development/SEIS2D_REFACTOR_AND_VIEWER.md",
-    "publication/PUBLICATION_ROADMAP.md", "reviews/DOCUMENTATION_REFRESH_2026_10_18.md",
-    "development/CODE_ARCHITECTURE.md", "development/BACKEND_VALIDATION.md",
-    "development/EXTERNAL_DOMAIN_2D.md", "development/THEME_SERIES.md",
-    "reviews/DOCUMENTATION_REFRESH_2026_10_19.md", "performance/CPU_CUDA_REPORT.md",
-    "reviews/VTI_ASYNC_IMPORT_2026_10_19.md", "reviews/FILE_DIALOG_FIX_2026_10_19.md"]
+SELECTED = ["README.md"] + sorted(p.relative_to(DOCS).as_posix()
+    for p in DOCS.glob("0*/*.md") if p.name != "12_项目手册网页稿.md")
+MANUAL = "03_原理与算法/01_弹性波理论与项目手册.md"
+VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
 FRONT = f'''---
 title: "{TITLE}"
 date: 2026-05-30 13:01:56
@@ -57,7 +52,7 @@ def convert_links(body: str, source: Path, names: dict[Path, str], images: dict[
             return match.group()
         path, sep, anchor = target.partition("#")
         original = (source.parent / unquote(path)).resolve()
-        if not original.is_file():
+        if not original.exists():
             raise ValueError(f"Missing source link: {source}: {target}")
         dest = images.get(original) or names.get(original)
         if dest is None:
@@ -107,20 +102,20 @@ def package_documentation() -> None:
     assets = post.with_suffix("")
     offline.mkdir(parents=True, exist_ok=True)
     assets.mkdir(parents=True, exist_ok=True)
-    names = {(DOCS / name).resolve(): ("DOCUMENTATION_INDEX.md" if name == "README.md" else Path(name).name)
+    names = {(DOCS / name).resolve(): ("文档导航.md" if name == "README.md" else Path(name).name)
         for name in SELECTED}
-    names[(DOCS / "showcase/CUDA_Seis3D_GitHub_Pages.md").resolve()] = "PROJECT_MANUAL.md"
+    names[(DOCS / "06_历史与规划/12_项目手册网页稿.md").resolve()] = Path(MANUAL).name
     example_files = [ROOT / "docs/examples/read_vti_model.py"]
     for p in example_files:
         names[p.resolve()] = p.name
-    for name in ["LICENSE", "THIRD_PARTY_NOTICES.md"]:
+    for name in ["LICENSE", "第三方许可说明.md"]:
         names[(ROOT / name).resolve()] = name
     auxiliary = [DOCS / "development/SOURCE_MIGRATION_2026-10-19.json",
         DOCS / "reviews/DOCUMENTATION_REFRESH_2026_10_19.json",
         DOCS / "reviews/VTI_ASYNC_IMPORT_2026_10_19.json",
         DOCS / "reviews/FILE_DIALOG_FIX_2026_10_19.json"]
     for p in sorted((DOCS / "performance").rglob("*")):
-        if p.is_file() and p.name != "CPU_CUDA_REPORT.md":
+        if p.is_file() and p.suffix != ".md":
             auxiliary.append(p)
             names[p.resolve()] = "performance-" + p.name
     for p in auxiliary:
@@ -155,6 +150,12 @@ def package_documentation() -> None:
     additional = [dict(image=images[import_image], native_dimensions=import_report["native_resolution"],
         captured_date=import_report["date"],
         sha256=import_report["screenshot_sha256"], source="VTI_ASYNC_IMPORT_2026_10_19.json")]
+    for p in sorted((DOCS / "assets").rglob("*.png")):
+        if p.resolve() not in images and "history" not in p.parts:
+            images[p.resolve()] = "-".join(p.relative_to(DOCS / "assets").parts)
+            with Image.open(p) as native:
+                additional.append(dict(image=images[p.resolve()], native_dimensions=list(native.size),
+                    source=p.relative_to(ROOT).as_posix(), sha256=digest(p)))
     files: set[str] = set()
     for p, name in images.items():
         shutil.copy2(p, offline / name)
@@ -164,44 +165,44 @@ def package_documentation() -> None:
         text = convert_links(p.read_text(encoding="utf-8"), p, names, images)
         (offline / names[p]).write_text(text, encoding="utf-8")
         files.add(names[p])
-    for p in example_files + auxiliary + [ROOT / "LICENSE", ROOT / "THIRD_PARTY_NOTICES.md"]:
+    for p in example_files + auxiliary + [ROOT / "LICENSE", ROOT / "第三方许可说明.md"]:
         shutil.copy2(p, offline / names[p.resolve()])
         files.add(names[p.resolve()])
-    manifest = dict(product="SeisWave Lab", version="2.0.0", date=DATE,
+    manifest = dict(product="SeisWave Lab", version=VERSION, date=DATE,
         grid="Cartesian", workflow_capture_date=CAPTURE_DATE, current_screenshots=len(rows), native_dimensions=[2560,1494],
         image_processing="Byte-identical copy; no crop, resample or recolor", captures=rows,
         additional_captures=additional)
     (offline / "capture-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     files.add("capture-manifest.json")
     (offline / "README.md").write_text("# SeisWave Lab 图文说明\n\n"
-        "[完整理论与流程](PROJECT_MANUAL.md) · [三维用户指南](Seis3D_User_Guide.md) · "
-        "[二维用户指南](Seis2D_User_Guide.md) · [完整截图集](Seis3D_Screenshot_Gallery.md)\n\n"
+        "[完整理论与流程](01_弹性波理论与项目手册.md) · [三维用户指南](03_三维模拟操作指南.md) · "
+        "[二维用户指南](02_二维模拟操作指南.md) · [完整截图集](01_三维历史截图集.md)\n\n"
         f"文档整理于 {DATE}，流程截图采集于 {CAPTURE_DATE}；笛卡尔网格项目，{len(rows)} 张 2560×1494 原生完整窗口图。"
-        "另附一张 1280×900 VTI 后台导入进度原图及独立验证记录。"
+        "另附本版界面、主题、三层模型和 VTI 后台导入进度图。"
         "Markdown 阅读器需要支持数学公式。历史审查与旧图链接保留到源码仓库。"
         "不含模型体、地震道集或可执行文件；运行数据在外层 out/screenshots。\n", encoding="utf-8")
     files.add("README.md")
     links = validate_local_links(offline, files)
-    main = DOCS / "PROJECT_MANUAL.md"
+    main = DOCS / MANUAL
     source_body = main.read_text(encoding="utf-8")
     def repository_link(match: re.Match) -> str:
         bang,label,target = match.groups()
         if target.startswith(("https:","http:","#","mailto:")):
             return match.group()
-        return f"{bang}[{label}](../{target})"
+        return f"{bang}[{label}]({Path(os.path.relpath(main.parent / target, DOCS / '06_历史与规划')).as_posix()})"
     showcase_body = "".join(part if i % 2 else LINK.sub(repository_link,part)
         for i,part in enumerate(FENCE.split(source_body)))
-    (DOCS / "showcase/CUDA_Seis3D_GitHub_Pages.md").write_text(FRONT + showcase_body, encoding="utf-8")
+    (DOCS / "06_历史与规划/12_项目手册网页稿.md").write_text(FRONT + showcase_body, encoding="utf-8")
     for name in files:
         shutil.copy2(offline / name, assets / name)
-    post.write_text(FRONT + (offline / "PROJECT_MANUAL.md").read_text(encoding="utf-8"), encoding="utf-8")
+    post.write_text(FRONT + (offline / Path(MANUAL).name).read_text(encoding="utf-8"), encoding="utf-8")
     hexo_files = {f"hexo/source/_posts/{SLUG}.md"} | {f"hexo/source/_posts/{SLUG}/{name}" for name in files}
     (blog / "README.md").write_text("# SeisWave Lab：Hexo 发布包\n\n"
         "将 hexo/source 合并到博客 source。文章 CUDA_Seis3D.md 与同名资源目录必须一起复制，"
         "站点启用 post_asset_folder，并将资源目录加入 skip_render，避免附件 Markdown 被识别为新文章。"
-        "数学渲染与 NexT 合并配置见资源目录 HEXO_MATH.md。\n\n"
-        f"文章源自仓库 docs/PROJECT_MANUAL.md，保留 2026-05-30 发布日期，更新日期为 {DATE}。"
-        f"本包有当前 {len(rows)} 张完整流程原图，另附一张 VTI 后台导入进度原图及配套 Markdown，所有图片与仓库字节相同。"
+        "数学渲染与 NexT 合并配置见资源目录 05_Hexo数学公式.md。\n\n"
+        f"文章源自仓库 docs/03_原理与算法/01_弹性波理论与项目手册.md，保留 2026-05-30 发布日期，更新日期为 {DATE}。"
+        f"本包有当前 {len(rows)} 张完整流程原图，另附界面、主题、模型和导入进度原图及配套 Markdown，所有图片与仓库字节相同。"
         "不包含程序、模拟体或记录数据，不修改网站、不自动部署。"
         "历史审查链接保留到源码仓库。\n", encoding="utf-8")
     hexo_files.add("README.md")

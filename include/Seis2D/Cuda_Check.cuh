@@ -154,4 +154,4 @@ void recordReceiverStepOnGpu(GPUSimData& gpuData, int receiverCount,
 
 void uploadActiveSources2D(GPUSimData& gpu,const std::vector<GPUSource>& sources);
 
-float generateScientificWavefield2D(GPUSimData& gpu,float4* output,float gain,int component,bool automatic);
+float generateScientificWavefield2D(GPUSimData& gpu,float4* output,float gain,int component,bool automatic,float minimumReference=0);

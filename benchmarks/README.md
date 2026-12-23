@@ -21,9 +21,9 @@ powercfg /getactivescheme | Set-Content out/benchmarks/retest/power-plan.txt
 `RenderReport.py` 从正式 CSV 重新计算中位数并核验 90 个区块，输出图、报告和可归档数据。脚本需要 Python、NumPy、Matplotlib；图使用本机字体渲染，不复制字体文件。遥测可用 nvidia-smi 每 2 秒采样一次并保存成 `formal-2d/gpu-telemetry.csv`、`formal-3d/gpu-telemetry.csv`。
 
 ```powershell
-python SeisWaveLab_Cartesian/benchmarks/RenderReport.py --results out/benchmarks/cpu-cuda-2026-10-19 --publish SeisWaveLab_Cartesian/docs/performance
+python SeisWaveLab_Cartesian/benchmarks/RenderReport.py --results out/benchmarks/cpu-cuda-2026-10-19 --publish out/benchmarks/retest/report-copy
 ```
 
-当前报告：[CPU/CUDA 性能测试](../docs/performance/CPU_CUDA_REPORT.md)。所有运行产物和缓存统一置于外层 out，正式报告和复现数据归档到源码仓库 docs/performance。
+当前报告：[CPU/CUDA 性能测试](../docs/04_验证与实验/02_CPU与CUDA性能对比.md)。所有运行产物和缓存统一置于外层 out，归档时将报告移入 docs/04_验证与实验，并将图表和数据相对链接改为 ../performance/assets 和 ../performance/data。
 
 也可运行 `./SeisWaveLab_Cartesian/benchmarks/RunSuite.ps1 -Threads 32 -OutputRoot out/benchmarks/retest` 自动串行执行六档测试并采集 GPU 遥测。请使用新的输出目录，避免覆盖已有正式证据；该脚本不编译程序、不更改系统电源设置，退出时仅清理自己启动的测试进程。

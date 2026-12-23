@@ -1,5 +1,5 @@
 #include "Seis3D_Sim.h"
-#include "Seis3D/Internal3D.h"
+#include "three_d/Internal3D.h"
 #include "GLFW/glfw3.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -67,7 +67,13 @@ void saveFrame(const std::string& name) {
     std::vector<unsigned char> pixels(1280*900*3);
     glBindFramebuffer(GL_READ_FRAMEBUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
     glReadPixels(0,0,1280,900,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
-    const auto folder=getExecutableDirectory().parent_path().parent_path()/"screenshots"/"regression";
+    auto folder=getExecutableDirectory().parent_path().parent_path()/"screenshots"/"regression";
+    if(const char* session=std::getenv("SEISWAVE_CAPTURE_SESSION")) {
+        const std::string name(session);
+        if(name.empty()||name.size()>80||name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")!=std::string::npos)
+            throw std::runtime_error("Invalid screenshot session name");
+        folder/=name;
+    }
     std::filesystem::create_directories(folder);
     std::ofstream image(folder/(name+".ppm"),std::ios::binary);image<<"P6\n1280 900\n255\n";
     for(int row=899;row>=0;--row) image.write(reinterpret_cast<const char*>(pixels.data()+row*1280*3),1280*3);
@@ -563,15 +569,16 @@ int main(int argc,char**) {
     ImGui::CreateContext();ImPlot::CreateContext();
     ImGui::GetIO().IniFilename=nullptr;ImGui::GetIO().ConfigFlags|=ImGuiConfigFlags_DockingEnable;
     ImFontConfig fontConfig;fontConfig.SizePixels=24;
-    const auto baseFont=resolveResourcePath("font/consola.ttf");
+    const auto baseFont=getSystemFontDirectory() / "consola.ttf";
     if(std::filesystem::exists(baseFont)) ImGui::GetIO().Fonts->AddFontFromFileTTF(pathToUtf8(baseFont).c_str(),24,&fontConfig);
     else ImGui::GetIO().Fonts->AddFontDefault(&fontConfig);
-    const auto chineseFont=resolveResourcePath("font/msyh.ttc");
+    const auto chineseFont=getSystemFontDirectory() / "msyh.ttc";
     if(std::filesystem::exists(chineseFont)) {
         ImFontConfig merge;merge.MergeMode=true;merge.PixelSnapH=true;
         ImGui::GetIO().Fonts->AddFontFromFileTTF(pathToUtf8(chineseFont).c_str(),24,&merge,ImGui::GetIO().Fonts->GetGlyphRangesChineseSimplifiedCommon());
     }
     ImGui_ImplGlfw_InitForOpenGL(window,true);ImGui_ImplOpenGL3_Init("#version 430");
+    AppUi::installGlassPresentation();
     int result=0;
     try {
         {
@@ -630,6 +637,24 @@ int main(int argc,char**) {
         deviceInfo.success=true;deviceInfo.totalMem=deviceProperties.totalGlobalMem;
         deviceInfo.computeCapabilityMajor=deviceProperties.major;deviceInfo.computeCapabilityMinor=deviceProperties.minor;
         deviceInfo.multiProcessorCount=deviceProperties.multiProcessorCount;
+        require3D(int(AppUi::ThemeId::Count)==12,"Series theme catalogue must contain twelve styles");
+        const auto appearanceFixture=getExecutableDirectory()/"checks/theme-catalogue-v3.ini";
+        std::filesystem::create_directories(appearanceFixture.parent_path());
+        for(int legacy=0;legacy<10;++legacy) {
+            constexpr int migrated[]={7,9,7,5,9,9,4,0,8,1};
+            {std::ofstream file(appearanceFixture);file<<"SeisUiTheme2 "<<legacy<<'\n';}
+            require3D(AppUi::loadAppearancePreferences(appearanceFixture)&&int(AppUi::currentTheme())==migrated[legacy],"Legacy theme preference changed meaning");
+        }
+        {std::ofstream file(appearanceFixture);file<<"SeisUiTheme1 6\n";}
+        require3D(AppUi::loadAppearancePreferences(appearanceFixture)&&AppUi::currentTheme()==AppUi::ThemeId::WarmIvory,"Old amber preference migration failed");
+        for(int theme=0;theme<int(AppUi::ThemeId::Count);++theme) {
+            {std::ofstream file(appearanceFixture);file<<"SeisUiTheme3 "<<AppUi::themeKey(AppUi::ThemeId(theme))<<" 0 0.37 0 2\n";}
+            require3D(AppUi::loadAppearancePreferences(appearanceFixture)&&int(AppUi::currentTheme())==theme&&AppUi::glassFinish()==0&&
+                std::abs(AppUi::glassStrength()-.37f)<1e-6f&&!AppUi::glassMotion()&&AppUi::glassQuality()==2,"Stable theme key/material reload failed");
+        }
+        {std::ofstream file(appearanceFixture);file<<"SeisUiTheme3 invalid 9 nan 0 2\n";}
+        require3D(!AppUi::loadAppearancePreferences(appearanceFixture)&&AppUi::currentTheme()==AppUi::ThemeId::RedYellowOrange,"Invalid preferences replaced prior appearance");
+        AppUi::setGlassAppearance(1,.8f,true,1,false);
         for(int theme=0;theme<int(AppUi::ThemeId::Count);++theme) {
             AppUi::setTheme(AppUi::ThemeId(theme),false);
             const auto& p=AppUi::palette();
@@ -654,7 +679,32 @@ int main(int argc,char**) {
                 require3D(drawHomeScreen(deviceInfo,1280,900)==AppScreen::Intro0,"Home changed route without input");
                 ImGui::Render();ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
             }
-            if(argc>1) saveFrame("home-theme-"+std::to_string(theme));
+            if(argc>1) saveFrame(std::string("home-")+AppUi::themeKey(AppUi::ThemeId(theme)));
+        }
+        // Actual popup rendering must restore OpenGL state and retain readable themed material.
+        AppUi::setTheme(AppUi::ThemeId::WarmIvory,false);
+        for(int finish:{0,1}) {
+            AppUi::setGlassAppearance(finish,.8f,true,1,false);
+            for(int frame=0;frame<3;++frame) {
+                ImGui_ImplOpenGL3_NewFrame();ImGui_ImplGlfw_NewFrame();ImGui::NewFrame();
+                drawHomeScreen(deviceInfo,1280,900);
+                ImGui::SetNextWindowPos({380,150});
+                ImGui::OpenPopup("Series glass validation");
+                if(ImGui::BeginPopup("Series glass validation")) {
+                    AppUi::drawAppearanceControls();ImGui::TextUnformatted("Vp / Vs / Density | 100 receivers");
+                    ImGui::EndPopup();
+                }
+                ImGui::Render();ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            }
+            require3D(AppUi::glassBackdropPasses()>0&&AppUi::glassBackdropError().empty()&&glGetError()==GL_NO_ERROR,"Series glass popup failed or leaked GL state");
+            if(argc>1) saveFrame(finish?"home-glass-frosted":"home-glass-liquid");
+            ImGui::ClosePopupsOverWindow(nullptr,true);
+        }
+        AppUi::setGlassAppearance(1,.8f,true,1,false);
+        // Discard the previous popup's hover/focus state before testing a fresh launch-card click.
+        for(int frame=0;frame<2;++frame) {
+            ImGui_ImplOpenGL3_NewFrame();ImGui_ImplGlfw_NewFrame();ImGui::NewFrame();
+            drawHomeScreen(deviceInfo,1280,900);ImGui::Render();ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         }
         {AppUi::FunctionStyleScope colors(AppUi::FunctionRole::Source);
             AppUi::setTheme(AppUi::ThemeId::ArcticLab,false);}
@@ -918,7 +968,7 @@ int main(int argc,char**) {
         require3D(small[0]>10&&large[0]<small[0]*.75f,"Large-grid opacity diagnosis was not reproduced");
         require3D(large[1]>large[0]*1.4f&&large[1]>small[1]*.65f&&large[1]<small[1]*1.5f,"Equal-thickness wavefront contrast was not restored");
         checkAsyncModelImport3D(window);
-        std::puts("PASS: bilingual catalog/IDs/docking/state preservation, compact parameter groups, common velocity reference and unit-safe component round trips, SEG-Y CPU import/formats/rollback/export round trip/UI, display persistence, scale lock pixels, receiver row sections/extrema/live ring, large-volume opacity/gain, volume recipes, functional colors, ten themes, visible-CPML scale, peak hold, on-screen slices, zoom/pan/reset, monitor/replay, 100-channel capture, RG interop, four dock layouts, cold release");
+        std::puts("PASS: bilingual catalog/IDs/docking/state preservation, compact parameter groups, common velocity reference and unit-safe component round trips, SEG-Y CPU import/formats/rollback/export round trip/UI, display persistence, scale lock pixels, receiver row sections/extrema/live ring, large-volume opacity/gain, volume recipes, functional colors, twelve themes with preference migration and glass popups, visible-CPML scale, peak hold, on-screen slices, zoom/pan/reset, monitor/replay, 100-channel capture, RG interop, four dock layouts, cold release");
     } catch(const std::exception& error) {std::fprintf(stderr,"FAIL: %s\n",error.what());result=1;}
     ImGui_ImplOpenGL3_Shutdown();ImGui_ImplGlfw_Shutdown();ImPlot::DestroyContext();ImGui::DestroyContext();
     glfwDestroyWindow(window);glfwTerminate();return result;

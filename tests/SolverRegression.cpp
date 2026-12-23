@@ -233,12 +233,17 @@ static void checkExternalAbsorber2D() {
         float4* display=nullptr;CUDA_CHECK(cudaMalloc(&display,size_t(a.data.total_grid)*sizeof(float4)));
         const float range=generateScientificWavefield2D(a.data,display,20,2,true);
         std::vector<float4> pixels(a.data.total_grid);CUDA_CHECK(cudaMemcpy(pixels.data(),display,pixels.size()*sizeof(float4),cudaMemcpyDeviceToHost));
-        CUDA_CHECK(cudaFree(display));
         require(std::abs(range-peak)<=peak*1e-5f,"Automatic display scale includes external ghost/PML cells or uses quantized samples");
         for(int z=0;z<physical.NZ;++z) for(int x=0;x<physical.NX;++x) {
             const auto pixel=pixels[(z+pad)*expanded.NX+x+pad];
             require(std::abs(pixel.y-model[z*physical.NX+x]/range)<2e-5f,"Float display transport changed normalized amplitude");
         }
+        const float held=generateScientificWavefield2D(a.data,display,20,2,true,range*4);
+        CUDA_CHECK(cudaMemcpy(pixels.data(),display,pixels.size()*sizeof(float4),cudaMemcpyDeviceToHost));
+        require(held==range*4,"CUDA ignored held amplitude reference");
+        for(int z=0;z<physical.NZ;++z) for(int x=0;x<physical.NX;++x)
+            require(std::abs(pixels[(z+pad)*expanded.NX+x+pad].y-model[z*physical.NX+x]/held)<2e-5f,"CUDA held scale changed normalized amplitudes");
+        CUDA_CHECK(cudaFree(display));
         std::vector<float> unchanged(model.size());copyWavefieldToHost(a.data,unchanged.data());
         require(unchanged==model,"Display normalization modified physical amplitudes");
         GPUSource source{};source.idx=physical.src_idx;source.amp=1;source.f_peak=100;source.t=.005f;
@@ -274,11 +279,39 @@ static void checkCpuBackend2D(bool compareCuda) {
    float ax,az,bx,bz;recordReceiverStepOnGpu(cpu,1,&ax,&az);recordReceiverStepOnGpu(cuda,1,&bx,&bz);
    require(std::abs(az-bz)<1e-4f*std::sqrt(norm),"CPU/CUDA receiver mismatch");
   }
-  std::vector<float4> pixels(cpu.total_grid);generateScientificWavefield2D(cpu,pixels.data(),0,2,true);
+  std::vector<float4> pixels(cpu.total_grid);
+  const float peak=generateScientificWavefield2D(cpu,pixels.data(),20,2,true);
+  const auto original=pixels;const float held=generateScientificWavefield2D(cpu,pixels.data(),20,2,true,peak*4);
+  require(held==peak*4,"CPU ignored held amplitude reference");
+  for(std::size_t k=0;k<pixels.size();++k) require(pixels[k].x==original[k].x&&std::abs(pixels[k].y-original[k].y*.25f)<1e-6f,"CPU held scale changed raw samples or recolored inconsistently");
+  generateScientificWavefield2D(cpu,pixels.data(),0,2,true,held);
   for(auto pixel:pixels) require(pixel.y==0,"Zero display gain is not zero on CPU");
   std::vector<float> unchanged(a.size());copyWavefieldToHost(cpu,unchanged.data());require(a==unchanged,"CPU display modified wavefield");
   ReplayManager replay;replay.frames.push_back(a);replay.uploadFrameToGpu(0,cpu);copyWavefieldToHost(cpu,b.data());require(a==b,"CPU replay roundtrip failed");
   updateGpuReceivers(cpu,{});require(cpu.receiverCapacity==0,"CPU receiver cleanup failed");
+  if(scheme==3) {
+   // Surface multi-source injection must agree with an explicit source in the first valid subsurface cell.
+   auto surfaceContext=ctx;surfaceContext.src_idx=ctx.NX/2;surfaceContext.src_z_idx=0;
+   releaseGpuSimulation(cpu);releaseGpuSimulation(serial);
+   initializeGpuSimulation(cpu,surfaceContext,true);initializeGpuSimulation(serial,surfaceContext,true);
+   GPUSource surface{};surface.idx=surfaceContext.src_idx;surface.f_peak=100;surface.t=.01f;surface.amp=1;
+   auto subsurface=surface;subsurface.idx+=ctx.NX;
+   uploadActiveSources2D(cpu,{surface});uploadActiveSources2D(serial,{subsurface});
+   if(compareCuda) {releaseGpuSimulation(cuda);initializeGpuSimulation(cuda,surfaceContext);uploadActiveSources2D(cuda,{surface});}
+   for(int n=0;n<20;++n) {
+    runGpuSimulationStep(cpu,n,surfaceContext,1);runGpuSimulationStep(serial,n,surfaceContext,1);
+    if(compareCuda) runGpuSimulationStep(cuda,n,surfaceContext,1);
+   }
+   copyWavefieldToHost(cpu,a.data());copyWavefieldToHost(serial,c.data());
+   require(a==c,"Surface multi-source was not mapped to the first valid subsurface cell");
+   double energy=0,error=0;for(float value:a) {require(std::isfinite(value),"Surface source produced non-finite values");energy+=double(value)*value;}
+   require(energy>0,"Surface multi-source was suppressed by the free boundary");
+   if(compareCuda) {
+    copyWavefieldToHost(cuda,b.data());for(std::size_t k=0;k<a.size();++k) error+=std::pow(double(a[k])-b[k],2);
+    require(std::sqrt(error/energy)<2e-4,"CPU/CUDA surface source mismatch");
+   }
+   std::puts("PASS: surface source / first-subsurface-cell equivalence, nonzero propagation and CPU/CUDA parity.");
+  }
  }
  std::cout<<"PASS: CPU serial/OpenMP 1/2/3, external PML, sources, receiver gather, zero display gain and replay"<<(compareCuda?", CUDA parity":"")<<".\n";
 }

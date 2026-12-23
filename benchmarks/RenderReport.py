@@ -129,11 +129,11 @@ f'- 本次正式数据共 **{trial_count}** 个计时区块（6尺寸 × 3模式
 '```','',
 '上述命令在外层工作区、已加载 VS x64 编译环境时执行；所有产物放外层 `out`。`--ftz 0` 为本报告采用的默认浮点环境对照模式；`--ftz 1` 仅供单独的次正规数处理实验，不属于主表。原模拟程序的计算设置和默认线程数没有因本次测试而改变。',
 ]
-(report/'CPU_CUDA_REPORT.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+(report/'02_CPU与CUDA性能对比.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 repo=Path(__file__).resolve().parent.parent
-source_paths=['benchmarks/ComputeBenchmark.cpp','src/Seis2D/CpuSolver2D.cpp','src/Seis2D/SolverCells2D.h','src/Seis2D/cuda/Cuda_Check.cu','src/Seis3D/CpuSolver3D.cpp','src/Seis3D/SolverCells3D.h','src/Seis3D/cuda/Cuda_Seis3D.cu','CMakeLists.txt','benchmarks/RunSuite.ps1','benchmarks/RenderReport.py']
+source_paths=['benchmarks/ComputeBenchmark.cpp','src/two_d/CpuSolver2D.cpp','src/two_d/SolverCells2D.h','src/two_d/cuda/Cuda_Check.cu','src/three_d/CpuSolver3D.cpp','src/three_d/SolverCells3D.h','src/three_d/cuda/Cuda_Seis3D.cu','CMakeLists.txt','benchmarks/RunSuite.ps1','benchmarks/RenderReport.py']
 provenance={'note':'Working tree benchmark; source hashes describe the delivered reproducible harness. Optional FTZ experiment support was added after the main default-mode runs. Production solver source was unchanged during formal timings.','source_sha256':{name:hashlib.sha256((repo/name).read_bytes()).hexdigest() for name in source_paths},'benchmark_exe_sha256':hashlib.sha256((base.parents[1]/'bin/RelWithDebInfo/SeisComputeBenchmark.exe').read_bytes()).hexdigest()}
 (data/'provenance.json').write_text(json.dumps(provenance,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 publish.mkdir(parents=True,exist_ok=True)
 shutil.copytree(report,publish,dirs_exist_ok=True)
-print(json.dumps({'report':str(publish/'CPU_CUDA_REPORT.md'),'cases':len(cases),'formal_trials':trial_count,'max_l2':max_error,'max_gpu_temp_c':max_temp,'max_gpu_sm_mhz':max_clock,'max_gpu_power_w':max_power,'results':cases},ensure_ascii=False,indent=2))
+print(json.dumps({'report':str(publish/'02_CPU与CUDA性能对比.md'),'cases':len(cases),'formal_trials':trial_count,'max_l2':max_error,'max_gpu_temp_c':max_temp,'max_gpu_sm_mhz':max_clock,'max_gpu_power_w':max_power,'results':cases},ensure_ascii=False,indent=2))

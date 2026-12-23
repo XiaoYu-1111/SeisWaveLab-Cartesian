@@ -1,5 +1,6 @@
 #pragma once
 #include "AppLanguage.h"
+#include "GlassMaterial.h"
 #include "imgui.h"
 #include <utility>
 #include <type_traits>
@@ -61,7 +62,10 @@ APP_LOCALIZED_WIDGET(ColorEdit3)
 APP_LOCALIZED_WIDGET(ColorEdit4)
 #undef APP_LOCALIZED_WIDGET
 // Preserve existing saved placement for windows that previously had no explicit stable suffix.
-inline bool Begin(const char* key,bool* open=nullptr,ImGuiWindowFlags flags=0) {return ImGui::Begin(windowLabel(key),open,flags);}
+inline bool Begin(const char* key,bool* open=nullptr,ImGuiWindowFlags flags=0) {
+    const char* name=windowLabel(key);prepareGlassPanel(name);
+    const bool visible=ImGui::Begin(name,open,flags);if(visible) markGlassPanel();return visible;
+}
 // Accept both explicit ImVec2 and legacy brace-initialized button sizes.
 inline bool Button(const char* key,const ImVec2& size=ImVec2(0,0)) {return ImGui::Button(label(key),size);}
 // Translate both the caption and preview of custom combo menus.

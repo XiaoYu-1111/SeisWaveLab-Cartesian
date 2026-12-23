@@ -163,7 +163,7 @@ void Init_Imgui(GLFWwindow* window) {
     const ImWchar* glyph_ranges = io.Fonts->GetGlyphRangesChineseSimplifiedCommon();
 
     const std::filesystem::path systemFontDirectory = getSystemFontDirectory();
-    ImFont* font = tryLoadFontFile(resolveResourcePath("font/consola.ttf"), fontSize);
+    ImFont* font = tryLoadFontFile(systemFontDirectory / "segoeui.ttf", fontSize);
     if (font == nullptr) {
         font = tryLoadFontFile(systemFontDirectory / "consola.ttf", fontSize);
     }
@@ -180,30 +180,18 @@ void Init_Imgui(GLFWwindow* window) {
     font_config.MergeMode = true;        // 开启合并模式
     font_config.PixelSnapH = true;       // 像素对齐，字体更清晰
 
-    // 第三步：加载中文字体，并增加检测与备选方案
-    ImFont* cn_font = tryLoadFontFile(resolveResourcePath("font/msyh.ttc"), fontSize, &font_config, glyph_ranges);
-
-    // [新增] 如果项目目录下的中文字体加载失败，尝试从 Windows 系统目录加载
-    if (cn_font == nullptr) {
-        fprintf(stderr, "Warning: Failed to load custom msyh.ttc, trying system fonts...\n");
-
-        // 尝试 1：系统目录下的微软雅黑
-        cn_font = tryLoadFontFile(systemFontDirectory / "msyh.ttc", fontSize, &font_config, glyph_ranges);
-
-        if (cn_font == nullptr) {
-            // 尝试 2：系统目录下的黑体（作为最后的防线）
-            cn_font = tryLoadFontFile(systemFontDirectory / "simhei.ttf", fontSize, &font_config, glyph_ranges);
-
-            // 如果所有的中文字体都失败了
-            if (cn_font == nullptr) {
-                fprintf(stderr, "Error: Failed to load ANY Chinese font. Chinese characters will show as '?'.\n");
-            }
-        }
+    ImFont* chinese = tryLoadFontFile(systemFontDirectory / "msyh.ttc", fontSize, &font_config, glyph_ranges);
+    if (!chinese) {
+        chinese = tryLoadFontFile(systemFontDirectory / "simhei.ttf", fontSize, &font_config, glyph_ranges);
+    }
+    if (!chinese) {
+        fprintf(stderr, "Chinese fonts unavailable. Install Windows Simplified Chinese fonts or use English.\n");
     }
 
     // 4. 设置样式
     SetupImGuiStyle();
     AppUi::initializeTheme();
+    AppUi::installGlassPresentation();
     AppUi::initializeLanguage();
     Seis2D::setInterfaceAccent2D(AppUi::palette().accent);
 

@@ -10,6 +10,7 @@ from PIL import Image
 def prepare_screenshots() -> None:
     """Preserve original PNG pixels; do not synthesize or recolor scientific results."""
     root = Path(__file__).resolve().parents[2]
+    version = (root / "VERSION").read_text(encoding="ascii").strip()
     source = root.parent / "out/screenshots/application/2d"
     output = root / "docs/assets/seis2d"
     captures = {
@@ -41,7 +42,7 @@ def prepare_screenshots() -> None:
             width, height = image.size
         shutil.copy2(source / original, output / name)
         manifest.append(dict(image=name, width=width, height=height, cropped=False,
-            resampled=False, recolored=False, theme="Paper Sand", application_version="2.0.0",
+            resampled=False, recolored=False, theme="Paper Sand", application_version=version,
             captured_date=datetime.fromtimestamp((source / original).stat().st_mtime).astimezone().date().isoformat(),
             sha256=hashlib.sha256((source / original).read_bytes()).hexdigest(),
             backend="CUDA", physical_grid=[256,160], spacing_m=1.0,

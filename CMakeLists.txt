@@ -18,12 +18,16 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES native CACHE STRING "CUDA architectures for SeisWave Lab")
 endif()
 
-# [关键修改] 显式声明支持 CUDA 语言
-project(SeisWaveLab_Cartesian VERSION 2.0.0 LANGUAGES CXX C CUDA)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SEISWAVE_VERSION LIMIT_COUNT 1)
+if(NOT SEISWAVE_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
+    message(FATAL_ERROR "VERSION must be major.minor.patch")
+endif()
+project(SeisWaveLab_Cartesian VERSION ${SEISWAVE_VERSION} LANGUAGES CXX C CUDA)
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/MsvcDependencies.cmake")
 # Use the native SDK finder; CUDA language detection alone does not create CUDA:: library targets.
 find_package(CUDAToolkit REQUIRED MODULE)
-if(NOT TARGET CUDA::cudart OR NOT TARGET CUDA::cuda_driver)
+if(NOT TARGET CUDA::cudart)
     # Some locally edited toolchains intercept find_package without forwarding it.
     # Recover through the installed CMake module, without modifying the user's shared toolchain.
     message(WARNING "The toolchain did not create the CUDA library targets. Loading CMake's native FindCUDAToolkit module directly.")
@@ -31,8 +35,8 @@ if(NOT TARGET CUDA::cudart OR NOT TARGET CUDA::cuda_driver)
     include("${CMAKE_ROOT}/Modules/FindCUDAToolkit.cmake")
     unset(CUDAToolkit_FIND_REQUIRED)
 endif()
-if(NOT TARGET CUDA::cudart OR NOT TARGET CUDA::cuda_driver)
-    message(FATAL_ERROR "CUDA Toolkit discovery did not provide CUDA::cudart / CUDA::cuda_driver. Check CUDAToolkit_ROOT and the selected toolchain.")
+if(NOT TARGET CUDA::cudart)
+    message(FATAL_ERROR "CUDA Toolkit discovery did not provide CUDA::cudart. Check CUDAToolkit_ROOT and the selected toolchain.")
 endif()
 option(SEISSIM_BUILD_SOLVER_TESTS "Build 2D record and CUDA solver regression checks" OFF)
 enable_testing()
@@ -70,42 +74,36 @@ endforeach()
 # ==========================================
 # 3. 收集源文件
 # ==========================================
-# ImGui & ImPlot (Docking 分支)
-file(GLOB IMGUIDocking_SRCS
-    "ImGui_docking/*.cpp"
-    "ImPlot/*.cpp"
-)
-
-# CUDA 核函数文件
-file(GLOB CUDA_USER_SOURCES "src/Seis2D/cuda/Cuda_Check.cu")
-file(GLOB CUDA_USER_HEADERS "include/Seis2D/Cuda_Check.cuh")
+# 主程序和工作区测试共用图形库。
+file(GLOB IMGUI_SOURCES CONFIGURE_DEPENDS "third_party/imgui/*.cpp" "third_party/implot/*.cpp")
+add_library(SeisGui STATIC ${IMGUI_SOURCES})
+target_include_directories(SeisGui PUBLIC third_party/imgui third_party/implot PRIVATE "${SEISWAVE_GLFW_ROOT}/include")
+target_compile_features(SeisGui PRIVATE cxx_std_20)
+target_compile_options(SeisGui PRIVATE /utf-8)
 
 # 项目主源文件
-set(PROJECT_SRCS "src/SeisCommon/SeisWaveLab.cpp" "src/SeisCommon/DocumentationCapture3D.h")
+set(PROJECT_SRCS "src/common/SeisWaveLab.cpp" "src/common/DocumentationCapture3D.h")
 
 # STB Image (仅头文件)
-set(STB_SRCS "stb_image/stb_image_write.h")
+set(STB_SRCS "third_party/stb/stb_image_write.h")
 
 # ==========================================
 # 4. 创建可执行文件
 # ==========================================
 add_executable(${TARGET_NAME}
-    ${IMGUIDocking_SRCS}
     ${STB_SRCS}
     ${PROJECT_SRCS}
-    ${CUDA_USER_SOURCES}
-    ${CUDA_USER_HEADERS}
     "include/SeisCommon/Common.h" "include/SeisCommon/AppShortcuts.h"
     "include/SeisCommon/ResourcePaths.h"
-    "src/SeisCommon/ResourcePaths.cpp"
-    "src/SeisCommon/SeismicIO.cpp"
+    "src/common/ResourcePaths.cpp"
+    "src/common/SeismicIO.cpp"
     "include/SeisCommon/TraceProcessing.h" "include/Seis2D/SeismicViewer2D.h" "include/SeisCommon/WavePalettes.h" "include/SeisCommon/RecordVisuals.h"
-    "src/Seis2D/CpuSolver2D.cpp" "src/Seis2D/Simulation2D.cpp" "src/Seis2D/RecordData2D.cpp" "src/Seis2D/RecordViewer2D.cpp" "src/Seis2D/ShotExport2D.cpp" "include/Seis2D/ShotExport2D.h" "include/Seis2D/ExternalDomain2D.h"
-    "src/Seis2D/State2D.inc" "src/Seis2D/Material2D.inc" "src/Seis2D/Canvas2D.inc" "src/Seis2D/Numerics2D.inc" "src/Seis2D/ModelPresets2D.inc" "src/Seis2D/ModelIo2D.inc"
-    "src/Seis2D/Acquisition2D.inc" "src/Seis2D/Workflow2D.inc" "src/Seis2D/Workspace2D.inc" "src/Seis2D/DockWorkspace2D.inc" "src/Seis2D/ExportPanel2D.inc" "src/Seis2D/ParameterGroups2D.inc" "src/Seis2D/ParameterPanel2D.inc" "src/Seis2D/Performance2D.inc" "src/Seis2D/CpuSolver2D.h" "src/Seis2D/SolverCells2D.h")
-source_group("Seis2D\\Core" FILES "src/Seis2D/Simulation2D.cpp" "src/Seis2D/State2D.inc" "src/Seis2D/Numerics2D.inc" "src/Seis2D/Material2D.inc" "src/Seis2D/ModelPresets2D.inc" "src/Seis2D/Workflow2D.inc")
-source_group("Seis2D\\IO" FILES "src/Seis2D/ModelIo2D.inc" "src/Seis2D/Acquisition2D.inc" "src/Seis2D/RecordData2D.cpp" "src/Seis2D/ShotExport2D.cpp" "src/Seis2D/ExportPanel2D.inc")
-source_group("Seis2D\\UI" FILES "src/Seis2D/Workspace2D.inc" "src/Seis2D/Canvas2D.inc" "src/Seis2D/RecordViewer2D.cpp" "include/Seis2D/SeismicViewer2D.h" "src/Seis2D/DockWorkspace2D.inc")
+    "src/two_d/Simulation2D.cpp" "src/two_d/RecordData2D.cpp" "src/two_d/RecordViewer2D.cpp" "src/two_d/ShotExport2D.cpp" "include/Seis2D/ShotExport2D.h" "include/Seis2D/ExternalDomain2D.h"
+    "src/two_d/State2D.inc" "src/two_d/Material2D.inc" "src/two_d/Canvas2D.inc" "src/two_d/Numerics2D.inc" "src/two_d/ModelPresets2D.inc" "src/two_d/ModelIo2D.inc"
+    "src/two_d/Acquisition2D.inc" "src/two_d/Workflow2D.inc" "src/two_d/Workspace2D.inc" "src/two_d/DockWorkspace2D.inc" "src/two_d/ExportPanel2D.inc" "src/two_d/ParameterGroups2D.inc" "src/two_d/ParameterPanel2D.inc" "src/two_d/Performance2D.inc")
+source_group("Seis2D\\Core" FILES "src/two_d/Simulation2D.cpp" "src/two_d/State2D.inc" "src/two_d/Numerics2D.inc" "src/two_d/Material2D.inc" "src/two_d/ModelPresets2D.inc" "src/two_d/Workflow2D.inc")
+source_group("Seis2D\\IO" FILES "src/two_d/ModelIo2D.inc" "src/two_d/Acquisition2D.inc" "src/two_d/RecordData2D.cpp" "src/two_d/ShotExport2D.cpp" "src/two_d/ExportPanel2D.inc")
+source_group("Seis2D\\UI" FILES "src/two_d/Workspace2D.inc" "src/two_d/Canvas2D.inc" "src/two_d/RecordViewer2D.cpp" "include/Seis2D/SeismicViewer2D.h" "src/two_d/DockWorkspace2D.inc")
 if(WIN32)
     target_sources(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/SeisWaveLab.rc")
     target_link_libraries(${TARGET_NAME} PRIVATE bcrypt.lib ole32.lib uuid.lib comdlg32.lib)
@@ -123,39 +121,26 @@ set_target_properties(${TARGET_NAME} PROPERTIES
     MSVC_DEBUG_INFORMATION_FORMAT Embedded
 )
 
-#解决cuda链接出错问题
+# 分发文件的调试目录只保留符号文件名。
 if (MSVC)
+    target_link_options(${TARGET_NAME} PRIVATE "/PDBALTPATH:%_PDB%")
     target_compile_options(${TARGET_NAME} PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:/FS>
         $<$<COMPILE_LANGUAGE:CXX>:/utf-8>
     )
 endif()
 
-# 针对不同语言的特定编译选项
-target_compile_options(${TARGET_NAME} PRIVATE
-    $<$<COMPILE_LANGUAGE:CUDA>:
-        --use_fast_math
-        -Xcompiler=/wd4819
-        -Xcompiler=/utf-8
-        -Xcompiler=/Z7
-    >
-)
-
-# ==========================================
-# 6. 资源文件同步 (resource_CUDA_V1)
-# ==========================================
-set(RESOURCE_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resource_CUDA_V1")
-set(RESOURCE_DEST_DIR "$<TARGET_FILE_DIR:${TARGET_NAME}>/resource_CUDA_V1")
-
-file(GLOB_RECURSE RESOURCE_FILES CONFIGURE_DEPENDS "${RESOURCE_SRC_DIR}/*")
-
+# 两个维度的着色器分开部署，字体由系统提供。
+set(SHADER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+file(GLOB_RECURSE RESOURCE_FILES CONFIGURE_DEPENDS "${SHADER_ROOT}/*")
+set(APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/SeisWaveLab.png")
 add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${RESOURCE_SRC_DIR}" "${RESOURCE_DEST_DIR}"
-    COMMENT "Syncing resource files..."
-    VERBATIM
-)
-# 修改字体或着色器时也重新执行链接后的部署步骤。
-set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${RESOURCE_FILES})
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${SHADER_ROOT}/two_d" "$<TARGET_FILE_DIR:${TARGET_NAME}>/resource_CUDA_V1/shader"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${SHADER_ROOT}/three_d" "$<TARGET_FILE_DIR:${TARGET_NAME}>/resource_Seis3D"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${TARGET_NAME}>/resource_CUDA_V1/images"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${APP_ICON}" "$<TARGET_FILE_DIR:${TARGET_NAME}>/resource_CUDA_V1/images/icon_Seis.png"
+    VERBATIM)
+set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${RESOURCE_FILES} "${APP_ICON}")
 
 # ==========================================
 # 7. 配置头文件路径 (Include)
@@ -164,11 +149,10 @@ target_include_directories(${TARGET_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include/SeisCommon"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Seis2D"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Seis3D"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Seis2D"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ImGui_docking"
-    "${CMAKE_CURRENT_SOURCE_DIR}/ImPlot"
-    "${CMAKE_CURRENT_SOURCE_DIR}/stb_image"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/Seis2D"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/two_d"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/implot"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb"
 
     # 第三方库
     "${SEISWAVE_GLM_ROOT}"
@@ -200,23 +184,25 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     gdi32.lib
     shell32.lib
 
-    # SDL2
-    #SDL2.lib
-    #SDL2_image.lib
-    #SDL2_mixer.lib
-
-    # CUDA (显式路径下的库名)
     CUDA::cudart
-    CUDA::cuda_driver
+    SeisGui
 )
 
-# ==========================================
-# 10. IDE 视图美化 (可选)
-# ==========================================
-source_group("Source Files\\CUDA" FILES ${CUDA_USER_SOURCES} ${CUDA_USER_HEADERS})
-source_group("Source Files\\ImGui" FILES ${IMGUIDocking_SRCS})
+# 二维内核独立编译，测试与基准复用完全相同的 CPU / CUDA 对象。
+get_target_property(SEIS_SHARED_INCLUDE_DIRS ${TARGET_NAME} INCLUDE_DIRECTORIES)
+get_target_property(SEIS_SHARED_LINK_DIRS ${TARGET_NAME} LINK_DIRECTORIES)
+add_library(Seis2D STATIC src/two_d/CpuSolver2D.cpp src/two_d/CpuSolver2D.h
+    src/two_d/SolverCells2D.h src/two_d/cuda/Cuda_Check.cu include/Seis2D/Cuda_Check.cuh)
+target_include_directories(Seis2D PUBLIC ${SEIS_SHARED_INCLUDE_DIRS})
+target_compile_definitions(Seis2D PUBLIC GLEW_STATIC)
+target_link_libraries(Seis2D PUBLIC CUDA::cudart OpenMP::OpenMP_CXX)
+set_target_properties(Seis2D PROPERTIES CXX_STANDARD 20 CUDA_STANDARD 17 CUDA_RUNTIME_LIBRARY Shared)
+target_compile_options(Seis2D PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:/utf-8>
+    $<$<COMPILE_LANGUAGE:CUDA>:--use_fast_math;-Xcompiler=/wd4819;-Xcompiler=/utf-8;-Xcompiler=/Z7>)
+target_link_libraries(${TARGET_NAME} PRIVATE Seis2D)
 
-add_library(ModelIO STATIC "src/SeisCommon/VtiModelIO.cpp" "src/SeisCommon/VtkXmlModel.h" "include/SeisCommon/VtiModelIO.h")
+add_library(ModelIO STATIC "src/common/VtiModelIO.cpp" "src/common/VtkXmlModel.h" "include/SeisCommon/VtiModelIO.h")
 target_include_directories(ModelIO PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/SeisCommon")
 set_target_properties(ModelIO PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON MSVC_DEBUG_INFORMATION_FORMAT Embedded)
 if(MSVC)
@@ -225,26 +211,25 @@ endif()
 
 # 三维求解与渲染拥有独立编译目标，不复用二维上下文或快速数学编译选项。
 add_library(Seis3D STATIC
-    "src/Seis3D/CpuSolver3D.cpp"
+    "src/three_d/CpuSolver3D.cpp"
     "include/Seis3D/Common3D.h" "include/Seis3D/Seis3D_Sim.h"
-    "include/Seis3D/Cuda_Seis3D.cuh" "src/Seis3D/cuda/Cuda_Seis3D.cu" "src/Seis3D/Simulation3D.cpp"
-    "src/Seis3D/Renderer3D.cpp" "src/Seis3D/Workspace3D.cpp" "src/Seis3D/SliceView3D.cpp" "src/Seis3D/TraceView3D.cpp"
-    "src/Seis3D/ModelIo3D.cpp" "src/Seis3D/ModelImportTask3D.h" "src/Seis3D/VtsModelIo3D.cpp" "src/Seis3D/VtsModelIo3D.h" "src/Seis3D/VtiExport3D.cpp" "src/Seis3D/Acquisition3D.cpp" "src/Seis3D/ModelPresets3D.cpp" "src/Seis3D/ShotRecordIo3D.cpp" "src/Seis3D/FileDialogs3D.cpp"
-    "src/Seis3D/Internal3D.h" "src/Seis3D/Visual3D.h")
-get_target_property(SEIS3D_SHARED_INCLUDE_DIRS ${TARGET_NAME} INCLUDE_DIRECTORIES)
-get_target_property(SEIS3D_SHARED_LINK_DIRS ${TARGET_NAME} LINK_DIRECTORIES)
-add_library(AppUi STATIC "include/SeisCommon/AppTheme.h" "src/SeisCommon/AppTheme.cpp"
-    "include/SeisCommon/AppLanguage.h" "include/SeisCommon/AppWidgets.h" "src/SeisCommon/AppLanguage.cpp" "src/SeisCommon/AppTranslations.inc"
-    "include/SeisCommon/HomeScreen.h" "src/SeisCommon/HomeScreen.cpp" "src/SeisCommon/OperationManual.cpp" "include/SeisCommon/AppInfo.h.in")
-target_include_directories(AppUi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/SeisCommon" "${CMAKE_CURRENT_BINARY_DIR}/generated" PRIVATE ${SEIS3D_SHARED_INCLUDE_DIRS})
+    "include/Seis3D/Cuda_Seis3D.cuh" "src/three_d/cuda/Cuda_Seis3D.cu" "src/three_d/Simulation3D.cpp"
+    "src/three_d/Renderer3D.cpp" "src/three_d/Workspace3D.cpp" "src/three_d/SliceView3D.cpp" "src/three_d/TraceView3D.cpp"
+    "src/three_d/ModelIo3D.cpp" "src/three_d/ModelImportTask3D.h" "src/three_d/VtsModelIo3D.cpp" "src/three_d/VtsModelIo3D.h" "src/three_d/VtiExport3D.cpp" "src/three_d/Acquisition3D.cpp" "src/three_d/ModelPresets3D.cpp" "src/three_d/ShotRecordIo3D.cpp" "src/three_d/FileDialogs3D.cpp"
+    "src/three_d/Internal3D.h" "src/three_d/Visual3D.h")
+add_library(AppUi STATIC "include/SeisCommon/AppTheme.h" "src/common/AppTheme.cpp"
+    "include/SeisCommon/GlassMaterial.h" "src/common/GlassBackdrop.cpp"
+    "include/SeisCommon/AppLanguage.h" "include/SeisCommon/AppWidgets.h" "src/common/AppLanguage.cpp" "src/common/AppTranslations.inc"
+    "include/SeisCommon/HomeScreen.h" "src/common/HomeScreen.cpp" "src/common/OperationManual.cpp" "include/SeisCommon/AppInfo.h.in")
+target_include_directories(AppUi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/SeisCommon" "${CMAKE_CURRENT_BINARY_DIR}/generated" PRIVATE ${SEIS_SHARED_INCLUDE_DIRS})
 target_compile_definitions(AppUi PRIVATE GLEW_STATIC)
 set_target_properties(AppUi PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON MSVC_DEBUG_INFORMATION_FORMAT Embedded)
 if(MSVC)
     target_compile_options(AppUi PRIVATE /utf-8)
 endif()
-target_include_directories(Seis3D PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/Seis3D" "${CMAKE_CURRENT_SOURCE_DIR}/include/Seis3D" "${CMAKE_CURRENT_SOURCE_DIR}/src/Seis3D")
-target_include_directories(Seis3D PRIVATE ${SEIS3D_SHARED_INCLUDE_DIRS})
-target_link_directories(Seis3D PRIVATE ${SEIS3D_SHARED_LINK_DIRS})
+target_include_directories(Seis3D PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include/Seis3D" "${CMAKE_CURRENT_SOURCE_DIR}/src/three_d")
+target_include_directories(Seis3D PRIVATE ${SEIS_SHARED_INCLUDE_DIRS})
+target_link_directories(Seis3D PRIVATE ${SEIS_SHARED_LINK_DIRS})
 target_compile_definitions(Seis3D PRIVATE GLEW_STATIC)
 set_target_properties(Seis3D PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
     CUDA_STANDARD 17 CUDA_RUNTIME_LIBRARY Shared MSVC_DEBUG_INFORMATION_FORMAT Embedded)
@@ -257,24 +242,20 @@ if(WIN32)
     target_link_libraries(Seis3D PRIVATE comdlg32.lib ole32.lib uuid.lib shell32.lib)
 endif()
 target_link_libraries(${TARGET_NAME} PRIVATE ModelIO AppUi Seis3D)
-source_group("Seis3D\\Workspace" FILES "src/Seis3D/Workspace3D.cpp" "src/Seis3D/SliceView3D.cpp" "src/Seis3D/TraceView3D.cpp" "src/Seis3D/Visual3D.h")
-source_group("Seis3D\\Rendering" FILES "src/Seis3D/Renderer3D.cpp")
-source_group("Seis3D\\Models" FILES "src/Seis3D/ModelPresets3D.cpp")
-source_group("Seis3D\\IO" FILES "src/Seis3D/ModelIo3D.cpp" "src/Seis3D/VtiExport3D.cpp" "src/Seis3D/ShotRecordIo3D.cpp" "src/Seis3D/FileDialogs3D.cpp")
-source_group("Seis3D\\Data IO" FILES "src/Seis3D/ModelIo3D.cpp" "src/Seis3D/Acquisition3D.cpp")
-file(GLOB SEIS3D_SHADER_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*")
-set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${SEIS3D_SHADER_FILES})
-add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
-        "$<TARGET_FILE_DIR:${TARGET_NAME}>/resource_Seis3D"
-    COMMENT "Deploying independent Seis3D shaders..." VERBATIM)
+source_group("Seis3D\\Workspace" FILES "src/three_d/Workspace3D.cpp" "src/three_d/SliceView3D.cpp" "src/three_d/TraceView3D.cpp" "src/three_d/Visual3D.h")
+source_group("Seis3D\\Rendering" FILES "src/three_d/Renderer3D.cpp")
+source_group("Seis3D\\Models" FILES "src/three_d/ModelPresets3D.cpp")
+source_group("Seis3D\\IO" FILES "src/three_d/ModelIo3D.cpp" "src/three_d/VtiExport3D.cpp" "src/three_d/ShotRecordIo3D.cpp" "src/three_d/FileDialogs3D.cpp")
+source_group("Seis3D\\Data IO" FILES "src/three_d/ModelIo3D.cpp" "src/three_d/Acquisition3D.cpp")
+add_test(NAME ApplicationVersion COMMAND ${TARGET_NAME} --version)
+set_tests_properties(ApplicationVersion PROPERTIES PASS_REGULAR_EXPRESSION "Cartesian v${PROJECT_VERSION}")
 
 # Optional focused graphics regression; runs without displaying an application window.
 option(SEIS3D_BUILD_BOUNDARY_CHECKS "Build headless CUDA boundary diagnostics" OFF)
 if(SEIS3D_BUILD_BOUNDARY_CHECKS)
     add_executable(Seis3DBoundaryRegression "tests/Seis3DBoundaryRegression.cpp")
-    target_include_directories(Seis3DBoundaryRegression PRIVATE ${SEIS3D_SHARED_INCLUDE_DIRS})
-    target_link_directories(Seis3DBoundaryRegression PRIVATE ${SEIS3D_SHARED_LINK_DIRS})
+    target_include_directories(Seis3DBoundaryRegression PRIVATE ${SEIS_SHARED_INCLUDE_DIRS})
+    target_link_directories(Seis3DBoundaryRegression PRIVATE ${SEIS_SHARED_LINK_DIRS})
     target_link_libraries(Seis3DBoundaryRegression PRIVATE Seis3D CUDA::cudart)
     set_target_properties(Seis3DBoundaryRegression PROPERTIES CXX_STANDARD 20 MSVC_DEBUG_INFORMATION_FORMAT Embedded)
     add_test(NAME Seis3DBoundaryRegression COMMAND Seis3DBoundaryRegression)
@@ -284,15 +265,15 @@ endif()
 option(SEIS3D_BUILD_WORKSPACE_CHECKS "Build CUDA/GL workspace regression" OFF)
 if(SEIS3D_BUILD_WORKSPACE_CHECKS)
     add_executable(Seis3DWorkspaceRegression "tests/Seis3DWorkspaceRegression.cpp"
-        "src/SeisCommon/ResourcePaths.cpp" ${IMGUIDocking_SRCS})
-    target_include_directories(Seis3DWorkspaceRegression PRIVATE ${SEIS3D_SHARED_INCLUDE_DIRS} "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_link_directories(Seis3DWorkspaceRegression PRIVATE ${SEIS3D_SHARED_LINK_DIRS})
+        "src/common/ResourcePaths.cpp")
+    target_include_directories(Seis3DWorkspaceRegression PRIVATE ${SEIS_SHARED_INCLUDE_DIRS} "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_directories(Seis3DWorkspaceRegression PRIVATE ${SEIS_SHARED_LINK_DIRS})
     target_compile_definitions(Seis3DWorkspaceRegression PRIVATE GLEW_STATIC)
     set_target_properties(Seis3DWorkspaceRegression PROPERTIES CXX_STANDARD 20 MSVC_DEBUG_INFORMATION_FORMAT Embedded)
     if(MSVC)
         target_compile_options(Seis3DWorkspaceRegression PRIVATE /utf-8)
     endif()
-    target_link_libraries(Seis3DWorkspaceRegression PRIVATE Seis3D glfw3.lib glew32s.lib opengl32.lib CUDA::cudart user32.lib gdi32.lib shell32.lib)
+    target_link_libraries(Seis3DWorkspaceRegression PRIVATE Seis3D SeisGui glfw3.lib glew32s.lib opengl32.lib CUDA::cudart user32.lib gdi32.lib shell32.lib)
     add_dependencies(Seis3DWorkspaceRegression ${TARGET_NAME})
     add_test(NAME Seis3DWorkspaceRegression COMMAND Seis3DWorkspaceRegression)
     set_tests_properties(Seis3DWorkspaceRegression PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)
@@ -320,8 +301,8 @@ if(SEISSIM_BUILD_SOLVER_TESTS)
     add_test(NAME VtiModelRegression COMMAND SeisVtiModelRegression)
     set_tests_properties(VtiModelRegression PROPERTIES TIMEOUT 120)
     add_executable(SeisVtsModelRegression "tests/VtsModelRegression.cpp")
-    target_include_directories(SeisVtsModelRegression PRIVATE ${SEIS3D_SHARED_INCLUDE_DIRS})
-    target_link_directories(SeisVtsModelRegression PRIVATE ${SEIS3D_SHARED_LINK_DIRS})
+    target_include_directories(SeisVtsModelRegression PRIVATE ${SEIS_SHARED_INCLUDE_DIRS})
+    target_link_directories(SeisVtsModelRegression PRIVATE ${SEIS_SHARED_LINK_DIRS})
     target_link_libraries(SeisVtsModelRegression PRIVATE Seis3D CUDA::cudart)
     set_target_properties(SeisVtsModelRegression PROPERTIES CXX_STANDARD 20 MSVC_DEBUG_INFORMATION_FORMAT Embedded)
     if(MSVC)
@@ -330,13 +311,13 @@ if(SEISSIM_BUILD_SOLVER_TESTS)
     add_test(NAME VtsModelRegression COMMAND SeisVtsModelRegression)
     set_tests_properties(VtsModelRegression PROPERTIES TIMEOUT 180)
     add_executable(SeisBackend3DRegression "tests/Backend3DRegression.cpp")
-    target_include_directories(SeisBackend3DRegression PRIVATE ${SEIS3D_SHARED_INCLUDE_DIRS})
-    target_link_directories(SeisBackend3DRegression PRIVATE ${SEIS3D_SHARED_LINK_DIRS})
+    target_include_directories(SeisBackend3DRegression PRIVATE ${SEIS_SHARED_INCLUDE_DIRS})
+    target_link_directories(SeisBackend3DRegression PRIVATE ${SEIS_SHARED_LINK_DIRS})
     target_link_libraries(SeisBackend3DRegression PRIVATE Seis3D CUDA::cudart)
     set_target_properties(SeisBackend3DRegression PROPERTIES CXX_STANDARD 20 MSVC_DEBUG_INFORMATION_FORMAT Embedded)
     add_test(NAME Backend3DRegression COMMAND SeisBackend3DRegression)
     set_tests_properties(Backend3DRegression PROPERTIES TIMEOUT 180)
-    add_executable(Seis2DRecordRegression "tests/Seis2DRecordRegression.cpp" "src/Seis2D/RecordData2D.cpp" "src/Seis2D/ShotExport2D.cpp" "src/SeisCommon/SeismicIO.cpp")
+    add_executable(Seis2DRecordRegression "tests/Seis2DRecordRegression.cpp" "src/two_d/RecordData2D.cpp" "src/two_d/ShotExport2D.cpp" "src/common/SeismicIO.cpp")
     if(WIN32)
         target_link_libraries(Seis2DRecordRegression PRIVATE bcrypt.lib)
     endif()
@@ -346,17 +327,10 @@ if(SEISSIM_BUILD_SOLVER_TESTS)
         target_compile_options(Seis2DRecordRegression PRIVATE /utf-8)
     endif()
     add_test(NAME Seis2DRecordRegression COMMAND Seis2DRecordRegression)
-    add_executable(SeisSimSolverRegression "tests/SolverRegression.cpp" "src/Seis2D/CpuSolver2D.cpp" ${CUDA_USER_SOURCES})
-    get_target_property(SOLVER_TEST_INCLUDES ${TARGET_NAME} INCLUDE_DIRECTORIES)
-    get_target_property(SOLVER_TEST_LINK_DIRS ${TARGET_NAME} LINK_DIRECTORIES)
-    get_target_property(SOLVER_TEST_OPTIONS ${TARGET_NAME} COMPILE_OPTIONS)
-    target_include_directories(SeisSimSolverRegression PRIVATE ${SOLVER_TEST_INCLUDES})
-    target_link_directories(SeisSimSolverRegression PRIVATE ${SOLVER_TEST_LINK_DIRS})
-    target_compile_options(SeisSimSolverRegression PRIVATE ${SOLVER_TEST_OPTIONS})
-    target_compile_definitions(SeisSimSolverRegression PRIVATE GLEW_STATIC)
-    set_target_properties(SeisSimSolverRegression PROPERTIES
-        CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 17 MSVC_DEBUG_INFORMATION_FORMAT Embedded)
-    target_link_libraries(SeisSimSolverRegression PRIVATE CUDA::cudart OpenMP::OpenMP_CXX)
+    add_executable(SeisSimSolverRegression tests/SolverRegression.cpp)
+    target_compile_features(SeisSimSolverRegression PRIVATE cxx_std_20)
+    target_compile_options(SeisSimSolverRegression PRIVATE /utf-8)
+    target_link_libraries(SeisSimSolverRegression PRIVATE Seis2D)
     add_test(NAME SolverRegression COMMAND SeisSimSolverRegression)
     set_tests_properties(SolverRegression PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endif()
@@ -384,14 +358,9 @@ endif()
 # Optional, reproducible production-solver performance suite (outside automated correctness ctest).
 option(SEISWAVE_BUILD_BENCHMARKS "Build CPU/OpenMP and CUDA performance suite" OFF)
 if(SEISWAVE_BUILD_BENCHMARKS)
-    add_executable(SeisComputeBenchmark "benchmarks/ComputeBenchmark.cpp" "src/Seis2D/CpuSolver2D.cpp" ${CUDA_USER_SOURCES})
-    get_target_property(BENCHMARK_INCLUDES ${TARGET_NAME} INCLUDE_DIRECTORIES)
-    get_target_property(BENCHMARK_LINK_DIRS ${TARGET_NAME} LINK_DIRECTORIES)
-    get_target_property(BENCHMARK_OPTIONS ${TARGET_NAME} COMPILE_OPTIONS)
-    target_include_directories(SeisComputeBenchmark PRIVATE ${BENCHMARK_INCLUDES})
-    target_link_directories(SeisComputeBenchmark PRIVATE ${BENCHMARK_LINK_DIRS})
-    target_compile_options(SeisComputeBenchmark PRIVATE ${BENCHMARK_OPTIONS})
-    target_compile_definitions(SeisComputeBenchmark PRIVATE GLEW_STATIC)
-    set_target_properties(SeisComputeBenchmark PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 17 MSVC_DEBUG_INFORMATION_FORMAT Embedded)
-    target_link_libraries(SeisComputeBenchmark PRIVATE Seis3D CUDA::cudart OpenMP::OpenMP_CXX)
+    add_executable(SeisComputeBenchmark benchmarks/ComputeBenchmark.cpp)
+    target_compile_features(SeisComputeBenchmark PRIVATE cxx_std_20)
+    target_compile_options(SeisComputeBenchmark PRIVATE /utf-8)
+    target_link_directories(SeisComputeBenchmark PRIVATE ${SEIS_SHARED_LINK_DIRS})
+    target_link_libraries(SeisComputeBenchmark PRIVATE Seis2D Seis3D)
 endif()
