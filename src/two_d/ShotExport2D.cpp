@@ -27,10 +27,6 @@ std::string jsonText(const std::string& value) {
     }
     out<<'"';return out.str();
 }
-// Retain Unicode names in the JSON file independently of the Windows active code page.
-std::string utf8Path(const std::filesystem::path& path) {
-    const auto text=path.u8string();return std::string(reinterpret_cast<const char*>(text.data()),text.size());
-}
 // Open bounded output streams with predictable decimal separators and visible write failures.
 std::ofstream outputFile(const std::filesystem::path& path,bool binary=false) {
     std::ofstream out;out.exceptions(std::ios::failbit|std::ios::badbit);
@@ -122,9 +118,16 @@ std::filesystem::path exportShotPackage2D(const ShotExportRequest2D& r,const Fro
     const auto base=std::filesystem::absolute(r.directory).lexically_normal();
     const auto final=base/std::filesystem::u8path(name.str());
     if(std::filesystem::exists(final)) throw std::runtime_error("Shot destination exists. Choose a new name or session.");
-    std::filesystem::create_directories(base);
     const auto serial=std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto staging=base/std::filesystem::u8path(name.str()+".part-"+std::to_string(serial));
+    // Keep temporary names independent of the user's prefix. On Windows the
+    // longest member (source_wavelet.f32le) must fit in both directories.
+    const auto staging=base/(".part-"+std::to_string(serial));
+#ifdef _WIN32
+    const char* longest=r.includeModel?"source_wavelet.f32le":"record_vz.sgy";
+    if ((staging/longest).native().size()>=MAX_PATH || (final/longest).native().size()>=MAX_PATH)
+        throw std::invalid_argument("Shot output path too long. Choose a shorter directory or shot prefix.");
+#endif
+    std::filesystem::create_directories(base);
     if(!std::filesystem::create_directory(staging)) throw std::runtime_error("Cannot create unique shot staging directory.");
     try {
         SeismicIO::writeSegyCaptureFile2D(vx,geometry,staging/"record_vx.sgy",r.sampleInterval);

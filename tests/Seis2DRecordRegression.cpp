@@ -110,6 +110,21 @@ int main(int argc,char** argv) {
         requireRecord(manifestText.find("S2DMOD1\\\\0")!=std::string::npos,"Model magic was not escaped as valid JSON text");
         bool collision=false;try {Seis2D::exportShotPackage2D(package,frozen,values,values,geometry);}catch(const std::runtime_error&) {collision=true;}
         requireRecord(collision&&Seis2D::readRecordSegy2D(published/"record_vx.sgy").traces==values,"Package collision overwrote raw data");
+#ifdef _WIN32
+        // The final files fit MAX_PATH, but duplicating the prefix during staging would exceed it.
+        auto deep=package;
+        deep.prefix="paper_shot";
+        while(deep.directory.native().size()<204) deep.directory/=L"abc";
+        const auto complete=Seis2D::exportShotPackage2D(deep,frozen,values,values,geometry);
+        requireRecord(std::filesystem::exists(complete/"source_wavelet.f32le")
+            &&Seis2D::readRecordSegy2D(complete/"record_vz.sgy").traces==values,
+            "Deep Unicode shot export lost data");
+        deep.prefix=std::string(80,'x');
+        bool tooLong=false;
+        try {Seis2D::exportShotPackage2D(deep,frozen,values,values,geometry);}
+        catch(const std::invalid_argument&) {tooLong=true;}
+        requireRecord(tooLong,"Excessively long shot path was not rejected before writing");
+#endif
         for(const char* prefix:{"../escape","CON","bad:name","trailing."}) {
             bool bad=false;try {Seis2D::validateExportPrefix2D(prefix);}catch(const std::invalid_argument&) {bad=true;}
             requireRecord(bad,"Unsafe package prefix was accepted");

@@ -175,7 +175,8 @@ def main():
 
 [运行指南]({URL}/blob/v{version}/docs/README.md) · [本版验证]({URL}/blob/v{version}/docs/04_验证与实验/09_发布验证.md)
 """)
-        output.rename(dest)
+        # Inherit normal release directory permissions rather than a private temp ACL.
+        shutil.copytree(output, dest, copy_function=shutil.copyfile)
     print(dest)
 
 
